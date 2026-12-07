@@ -433,6 +433,123 @@ fn divest_from_yield_rejects_more_shares_than_held() {
 }
 
 #[test]
+fn register_employer_twice_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    client.register_employer(&employer);
+    assert_eq!(
+        client.try_register_employer(&employer),
+        Err(Ok(Error::AlreadyEmployer))
+    );
+}
+
+#[test]
+fn deposit_by_an_unregistered_employer_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &100);
+    assert_eq!(
+        client.try_deposit(&employer, &100),
+        Err(Ok(Error::NotEmployer))
+    );
+}
+
+#[test]
+fn deposit_rejects_non_positive_amount() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    client.register_employer(&employer);
+    assert_eq!(
+        client.try_deposit(&employer, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(
+        client.try_deposit(&employer, &-1),
+        Err(Ok(Error::InvalidAmount))
+    );
+}
+
+#[test]
+fn register_employee_by_a_non_employer_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let not_an_employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    assert_eq!(
+        client.try_register_employee(&not_an_employer, &employee, &10),
+        Err(Ok(Error::NotEmployer))
+    );
+}
+
+#[test]
+fn register_employee_twice_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    client.register_employer(&employer);
+    client.register_employee(&employer, &employee, &10);
+
+    assert_eq!(
+        client.try_register_employee(&employer, &employee, &20),
+        Err(Ok(Error::AlreadyEmployee))
+    );
+}
+
+#[test]
 fn claim_publishes_an_event() {
     let env = Env::default();
     env.mock_all_auths();
