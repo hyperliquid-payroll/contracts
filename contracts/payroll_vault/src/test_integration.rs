@@ -1128,3 +1128,41 @@ fn set_paused_rejects_a_non_admin_caller() {
     assert!(result.is_err());
     assert!(!client.is_paused());
 }
+
+#[test]
+fn batch_register_employees_rolls_back_on_an_invalid_rate() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+
+    let alice = Address::generate(&env);
+    let bob = Address::generate(&env);
+
+    // Bob's rate is zero, which register_employee would reject on its
+    // own; the batch should fail atomically rather than leaving Alice
+    // registered.
+    let result = client.try_batch_register_employees(
+        &employer,
+        &vec![&env, (alice.clone(), 10), (bob.clone(), 0)],
+    );
+    assert_eq!(result, Err(Ok(Error::InvalidAmount)));
+    assert_eq!(
+        client.try_employee_info(&alice),
+        Err(Ok(Error::NotEmployee))
+    );
+    assert_eq!(client.try_employee_info(&bob), Err(Ok(Error::NotEmployee)));
+    assert_eq!(client.list_employees(&employer).len(), 0);
+}
