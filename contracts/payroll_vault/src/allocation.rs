@@ -127,5 +127,8 @@ pub fn yield_value(env: &Env, employer: &Address) -> Result<i128, Error> {
     if total_vault_shares == 0 {
         return Ok(0);
     }
-    Ok((account.yield_shares * vault_shares_value) / total_vault_shares)
+    // saturating_mul, matching the same guard already applied to
+    // fee::split and treasury_pool::accrual for the identical
+    // proportional-split overflow risk.
+    Ok(account.yield_shares.saturating_mul(vault_shares_value) / total_vault_shares)
 }
