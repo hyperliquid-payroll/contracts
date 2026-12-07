@@ -8,6 +8,7 @@ mod claim;
 mod employee;
 mod employer;
 mod error;
+mod events;
 mod fee;
 mod storage;
 mod types;
