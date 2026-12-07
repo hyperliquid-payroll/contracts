@@ -3,7 +3,7 @@
 //! exercising deposit -> stream registration -> time passing -> claim.
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
-use soroban_sdk::{Address, Env};
+use soroban_sdk::{vec, Address, Env};
 
 use super::{Error, PayrollVaultContract, PayrollVaultContractClient};
 
@@ -204,6 +204,68 @@ fn invalid_fee_bps_is_rejected() {
 
     assert_eq!(client.try_set_fee_bps(&10_001), Err(Ok(Error::InvalidFeeBps)));
     assert_eq!(client.try_set_fee_bps(&-1), Err(Ok(Error::InvalidFeeBps)));
+}
+
+#[test]
+fn batch_register_employees_adds_all_entries() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+
+    let alice = Address::generate(&env);
+    let bob = Address::generate(&env);
+    client.batch_register_employees(
+        &employer,
+        &vec![&env, (alice.clone(), 10), (bob.clone(), 20)],
+    );
+
+    assert_eq!(client.employee_info(&alice).rate_per_second, 10);
+    assert_eq!(client.employee_info(&bob).rate_per_second, 20);
+}
+
+#[test]
+fn batch_register_employees_rolls_back_on_duplicate() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+
+    let alice = Address::generate(&env);
+    let bob = Address::generate(&env);
+
+    let result = client.try_batch_register_employees(
+        &employer,
+        &vec![&env, (alice.clone(), 10), (bob.clone(), 20), (alice.clone(), 30)],
+    );
+    assert_eq!(result, Err(Ok(Error::AlreadyEmployee)));
+    // Alice and bob should not have been registered by the failed batch.
+    assert_eq!(client.try_employee_info(&alice), Err(Ok(Error::NotEmployee)));
+    assert_eq!(client.try_employee_info(&bob), Err(Ok(Error::NotEmployee)));
 }
 
 #[test]
