@@ -12,6 +12,17 @@ fn advance_time(env: &Env, seconds: u64) {
     env.ledger().with_mut(|li| li.timestamp += seconds);
 }
 
+/// deposit() pulls via transfer_from, so the depositor must approve the
+/// pool as spender first; real callers (e.g. payroll_vault) do the same.
+fn approve_pool(env: &Env, token: &Address, from: &Address, pool: &Address, amount: i128) {
+    soroban_sdk::token::TokenClient::new(env, token).approve(
+        from,
+        pool,
+        &amount,
+        &(env.ledger().sequence() + 10),
+    );
+}
+
 #[test]
 fn first_deposit_mints_shares_one_to_one() {
     let env = Env::default();
@@ -27,6 +38,7 @@ fn first_deposit_mints_shares_one_to_one() {
 
     let depositor = Address::generate(&env);
     sac_admin.mint(&depositor, &1_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000);
 
     let minted = client.deposit(&depositor, &1_000);
     assert_eq!(minted, 1_000);
@@ -49,6 +61,7 @@ fn value_grows_with_elapsed_time_at_fixed_apr() {
 
     let depositor = Address::generate(&env);
     sac_admin.mint(&depositor, &1_000_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000_000);
     client.deposit(&depositor, &1_000_000);
 
     advance_time(&env, 365 * 24 * 60 * 60);
@@ -71,12 +84,14 @@ fn second_depositor_mints_fewer_shares_after_growth() {
 
     let alice = Address::generate(&env);
     sac_admin.mint(&alice, &1_000_000);
+    approve_pool(&env, &token, &alice, &contract_id, 1_000_000);
     client.deposit(&alice, &1_000_000);
 
     advance_time(&env, 365 * 24 * 60 * 60); // pool now worth 1,100,000 for 1,000,000 shares
 
     let bob = Address::generate(&env);
     sac_admin.mint(&bob, &1_100_000);
+    approve_pool(&env, &token, &bob, &contract_id, 1_100_000);
     let bob_shares = client.deposit(&bob, &1_100_000);
 
     // Bob's deposit buys fewer shares than Alice's since NAV per share grew.
@@ -101,6 +116,7 @@ fn withdraw_redeems_shares_for_current_value() {
 
     let depositor = Address::generate(&env);
     sac_admin.mint(&depositor, &1_000_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000_000);
     client.deposit(&depositor, &1_000_000);
 
     // Back the yield this pool will accrue; see fund_yield_reserve's docs.
@@ -132,6 +148,7 @@ fn withdraw_more_shares_than_held_fails() {
 
     let depositor = Address::generate(&env);
     sac_admin.mint(&depositor, &500);
+    approve_pool(&env, &token, &depositor, &contract_id, 500);
     client.deposit(&depositor, &500);
 
     let result = client.try_withdraw(&depositor, &501);
