@@ -2,6 +2,7 @@
 use soroban_sdk::{Address, Env};
 
 use crate::error::Error;
+use crate::events;
 use crate::storage::{bump_persistent, DataKey};
 use crate::types::{Employee, Employer};
 
@@ -35,6 +36,7 @@ pub fn register_employee(
         },
     );
     bump_persistent(env, &employee_key);
+    events::employee_registered(env, employer, employee, rate_per_second);
     Ok(())
 }
 
@@ -66,6 +68,7 @@ pub fn remove_employee(env: &Env, caller: &Address, employee: &Address) -> Resul
     }
 
     env.storage().persistent().remove(&key);
+    events::employee_removed(env, employee);
     Ok(())
 }
 
