@@ -1093,3 +1093,38 @@ fn divest_from_yield_rejects_a_signature_from_someone_else() {
     // The employer's yield position is untouched by the rejected call.
     assert_eq!(client.employer_yield_value(&employer), 1_000);
 }
+
+#[test]
+fn set_paused_rejects_a_non_admin_caller() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    // Unlike the other auth tests, set_paused's authorized address (the
+    // admin) comes from storage, not from the call's own arguments - the
+    // mocked entry below authorizes `stranger` for this call, but the
+    // contract calls require_auth() on the real admin address, which has
+    // no matching entry, so it should still fail.
+    let stranger = Address::generate(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "set_paused",
+                args: (true,).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_set_paused(&true);
+
+    assert!(result.is_err());
+    assert!(!client.is_paused());
+}
