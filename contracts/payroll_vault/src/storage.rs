@@ -36,6 +36,10 @@ pub enum DataKey {
     TotalYieldShares,
     Employer(Address),
     Employee(Address),
+    /// On-chain roster of an employer's employee addresses, maintained
+    /// alongside the off-chain indexer so discovery doesn't depend
+    /// solely on it.
+    EmployerEmployees(Address),
 }
 
 /// 100% in basis points; also the upper bound accepted by set_fee_bps.
