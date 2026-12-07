@@ -125,8 +125,19 @@ impl TreasuryPoolContract {
         let total_shares: i128 = env.storage().instance().get(&DataKey::TotalShares).unwrap_or(0);
         let minted = accrual::shares_for_deposit(amount, total_value, total_shares);
 
+        // Pulled via transfer_from (not transfer): `from` authorized this
+        // deposit call directly, but the token transfer itself is a
+        // second hop (pool -> token contract) that `from`'s auth doesn't
+        // structurally cover. `from` must have approved this contract as
+        // spender first; this contract then pulls as the spender, which
+        // it can self-authorize since it's the direct caller here.
         let token_id: Address = env.storage().instance().get(&DataKey::Token).ok_or(Error::NotInitialized)?;
-        token::Client::new(&env, &token_id).transfer(&from, &env.current_contract_address(), &amount);
+        token::Client::new(&env, &token_id).transfer_from(
+            &env.current_contract_address(),
+            &from,
+            &env.current_contract_address(),
+            &amount,
+        );
 
         let existing = Self::shares_of(&env, &from);
         env.storage().instance().set(&DataKey::TotalValue, &(total_value + amount));
