@@ -1,0 +1,11 @@
+use soroban_sdk::contracterror;
+
+/// Contract-level error codes returned to callers instead of panicking with
+/// string literals, so client SDKs and the indexer can match on stable codes.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    AlreadyInitialized = 1,
+    NotInitialized = 2,
+}
