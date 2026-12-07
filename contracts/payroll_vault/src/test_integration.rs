@@ -712,3 +712,51 @@ fn employer_yield_value_is_zero_with_no_allocation() {
 
     assert_eq!(client.employer_yield_value(&employer), 0);
 }
+
+#[test]
+fn list_employees_tracks_registration_batch_and_removal() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    assert_eq!(client.list_employees(&employer).len(), 0);
+
+    let alice = Address::generate(&env);
+    client.register_employee(&employer, &alice, &10);
+    assert_eq!(client.list_employees(&employer), vec![&env, alice.clone()]);
+
+    let bob = Address::generate(&env);
+    let carol = Address::generate(&env);
+    client.batch_register_employees(
+        &employer,
+        &vec![&env, (bob.clone(), 20), (carol.clone(), 30)],
+    );
+    assert_eq!(
+        client.list_employees(&employer),
+        vec![&env, alice.clone(), bob.clone(), carol.clone()]
+    );
+
+    client.remove_employee(&employer, &bob);
+    assert_eq!(
+        client.list_employees(&employer),
+        vec![&env, alice.clone(), carol.clone()]
+    );
+
+    // Registering the same employee twice must not duplicate the roster
+    // entry; AlreadyEmployee from the inner storage check still fires.
+    let result = client.try_register_employee(&employer, &alice, &15);
+    assert_eq!(result, Err(Ok(Error::AlreadyEmployee)));
+    assert_eq!(client.list_employees(&employer), vec![&env, alice, carol]);
+}
