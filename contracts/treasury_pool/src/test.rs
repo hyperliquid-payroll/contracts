@@ -1,7 +1,8 @@
 #![cfg(test)]
 use super::*;
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Ledger as _, MockAuth, MockAuthInvoke};
 use soroban_sdk::token::StellarAssetClient;
+use soroban_sdk::IntoVal;
 
 fn create_token<'a>(env: &Env, admin: &Address) -> (Address, StellarAssetClient<'a>) {
     let sac = env.register_stellar_asset_contract_v2(admin.clone());
@@ -243,4 +244,38 @@ fn share_price_resets_to_one_to_one_after_full_redemption() {
     approve_pool(&env, &token, &bob, &contract_id, 500);
     let bob_shares = client.deposit(&bob, &500);
     assert_eq!(bob_shares, 500);
+}
+
+#[test]
+fn deposit_rejects_a_signature_from_someone_else() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &500);
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000);
+
+    let stranger = Address::generate(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "deposit",
+                args: (depositor.clone(), 1_000i128).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_deposit(&depositor, &1_000);
+
+    assert!(result.is_err());
+    assert_eq!(client.shares(&depositor), 0);
 }
