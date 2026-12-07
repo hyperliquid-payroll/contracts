@@ -966,3 +966,39 @@ fn claim_succeeds_with_the_employees_own_signature() {
 
     assert_eq!(paid, 50);
 }
+
+#[test]
+fn register_employer_rejects_a_signature_from_someone_else() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let stranger = Address::generate(&env);
+
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "register_employer",
+                args: (employer.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_register_employer(&employer);
+
+    assert!(result.is_err());
+    // And no employer account was created by the rejected call.
+    assert_eq!(
+        client.try_employer_balance(&employer),
+        Err(Ok(Error::NotEmployer))
+    );
+}
