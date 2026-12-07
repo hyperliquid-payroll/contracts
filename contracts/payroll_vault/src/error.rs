@@ -16,4 +16,5 @@ pub enum Error {
     InsufficientEmployerBalance = 8,
     NotAdmin = 9,
     ContractPaused = 10,
+    InvalidFeeBps = 11,
 }
