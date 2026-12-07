@@ -146,3 +146,62 @@ fn transfer_admin_moves_pause_authority() {
     client.set_paused(&true);
     assert!(client.is_paused());
 }
+
+#[test]
+fn fee_is_deducted_from_claim_and_withdrawable_by_admin() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    // 2.5% protocol fee.
+    client.set_fee_bps(&250);
+    assert_eq!(client.fee_bps(), 250);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &100_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &100_000);
+    client.register_employee(&employer, &employee, &1_000);
+
+    advance_time(&env, 10); // accrues 10_000
+
+    let paid = client.claim(&employee);
+    assert_eq!(paid, 9_750); // 10_000 - 2.5%
+    assert_eq!(token.balance(&employee), 9_750);
+    // Employer is charged the full gross amount; the fee is the protocol's cut.
+    assert_eq!(client.employer_balance(&employer), 90_000);
+    assert_eq!(client.fees_accrued(), 250);
+
+    let treasury = Address::generate(&env);
+    let withdrawn = client.withdraw_fees(&treasury);
+    assert_eq!(withdrawn, 250);
+    assert_eq!(token.balance(&treasury), 250);
+    assert_eq!(client.fees_accrued(), 0);
+}
+
+#[test]
+fn invalid_fee_bps_is_rejected() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    assert_eq!(client.try_set_fee_bps(&10_001), Err(Ok(Error::InvalidFeeBps)));
+    assert_eq!(client.try_set_fee_bps(&-1), Err(Ok(Error::InvalidFeeBps)));
+}
