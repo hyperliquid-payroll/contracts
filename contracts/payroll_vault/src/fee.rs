@@ -5,6 +5,7 @@ use soroban_sdk::{token, Address, Env};
 
 use crate::admin::require_admin;
 use crate::error::Error;
+use crate::events;
 use crate::storage::{bump_instance, DataKey, BPS_DENOMINATOR};
 
 /// Splits a claim amount into (amount paid to the employee, fee retained
@@ -43,6 +44,7 @@ pub fn set_fee_bps(env: &Env, bps: i128) -> Result<(), Error> {
     }
     env.storage().instance().set(&DataKey::FeeBps, &bps);
     bump_instance(env);
+    events::fee_bps_set(env, bps);
     Ok(())
 }
 
@@ -61,6 +63,7 @@ pub fn withdraw_fees(env: &Env, to: &Address) -> Result<i128, Error> {
     token::Client::new(env, &token_id).transfer(&env.current_contract_address(), to, &amount);
     env.storage().instance().set(&DataKey::FeesAccrued, &0i128);
     bump_instance(env);
+    events::fees_withdrawn(env, to, amount);
     Ok(amount)
 }
 
