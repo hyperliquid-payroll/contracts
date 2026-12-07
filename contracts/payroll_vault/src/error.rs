@@ -17,4 +17,6 @@ pub enum Error {
     NotAdmin = 9,
     ContractPaused = 10,
     InvalidFeeBps = 11,
+    NoYieldPoolConfigured = 12,
+    InsufficientYieldShares = 13,
 }
