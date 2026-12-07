@@ -1,6 +1,7 @@
 //! Employee registry: streaming salary setup backed by an employer's treasury.
 use soroban_sdk::{Address, Env, Vec};
 
+use crate::admin::require_not_paused;
 use crate::error::Error;
 use crate::events;
 use crate::storage::{bump_persistent, DataKey};
@@ -65,6 +66,43 @@ pub fn batch_register_employees(
     for (employee, rate_per_second) in entries.iter() {
         register_employee_authorized(env, employer, &employee, rate_per_second)?;
     }
+    Ok(())
+}
+
+/// Changes `employee`'s rate_per_second going forward. Pays out whatever
+/// accrued at the *old* rate first (via claim::settle), so the new rate
+/// only ever applies from this point forward - never back-applied to
+/// time that already elapsed, and never silently forfeited either.
+pub fn update_employee_rate(
+    env: &Env,
+    employer: &Address,
+    employee: &Address,
+    new_rate_per_second: i128,
+) -> Result<(), Error> {
+    require_not_paused(env)?;
+    if new_rate_per_second <= 0 {
+        return Err(Error::InvalidAmount);
+    }
+    employer.require_auth();
+
+    let key = DataKey::Employee(employee.clone());
+    let record: Employee = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .ok_or(Error::NotEmployee)?;
+    if record.employer != *employer {
+        return Err(Error::NotEmployer);
+    }
+
+    crate::claim::settle(env, employee)?;
+
+    // Reload: settle() above persisted an updated last_claim_time.
+    let mut record: Employee = env.storage().persistent().get(&key).unwrap();
+    record.rate_per_second = new_rate_per_second;
+    env.storage().persistent().set(&key, &record);
+    bump_persistent(env, &key);
+    events::employee_rate_updated(env, employer, employee, new_rate_per_second);
     Ok(())
 }
 
