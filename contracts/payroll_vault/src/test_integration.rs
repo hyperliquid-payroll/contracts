@@ -582,3 +582,133 @@ fn claim_publishes_an_event() {
         "expected a claim event from the vault contract"
     );
 }
+
+#[test]
+fn paused_contract_blocks_yield_allocation_and_divestment() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let pool_id = env.register_contract(None, treasury_pool::TreasuryPoolContract);
+    let pool_admin = Address::generate(&env);
+    treasury_pool::TreasuryPoolContractClient::new(&env, &pool_id).initialize(
+        &pool_admin,
+        &token.address,
+        &500,
+    );
+    client.set_yield_pool(&pool_id);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.allocate_to_yield(&employer, &500);
+
+    client.set_paused(&true);
+
+    assert_eq!(
+        client.try_allocate_to_yield(&employer, &100),
+        Err(Ok(Error::ContractPaused))
+    );
+    assert_eq!(
+        client.try_divest_from_yield(&employer, &100),
+        Err(Ok(Error::ContractPaused))
+    );
+
+    client.set_paused(&false);
+    let redeemed = client.divest_from_yield(&employer, &500);
+    assert_eq!(redeemed, 500);
+}
+
+#[test]
+fn update_employee_rate_by_a_non_employer_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    let stranger = Address::generate(&env);
+    let result = client.try_update_employee_rate(&stranger, &employee, &20);
+    assert_eq!(result, Err(Ok(Error::NotEmployer)));
+}
+
+#[test]
+fn employee_can_remove_their_own_stream() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    client.remove_employee(&employee, &employee);
+    assert_eq!(
+        client.try_employee_info(&employee),
+        Err(Ok(Error::NotEmployee))
+    );
+}
+
+#[test]
+fn employer_yield_value_is_zero_with_no_allocation() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let pool_id = env.register_contract(None, treasury_pool::TreasuryPoolContract);
+    let pool_admin = Address::generate(&env);
+    treasury_pool::TreasuryPoolContractClient::new(&env, &pool_id).initialize(
+        &pool_admin,
+        &token.address,
+        &500,
+    );
+    client.set_yield_pool(&pool_id);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+
+    assert_eq!(client.employer_yield_value(&employer), 0);
+}
