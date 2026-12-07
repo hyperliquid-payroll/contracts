@@ -3,6 +3,7 @@ use soroban_sdk::{token, Address, Env};
 
 use crate::admin::require_not_paused;
 use crate::error::Error;
+use crate::events;
 use crate::storage::{bump_persistent, DataKey};
 use crate::types::Employer;
 
@@ -14,6 +15,7 @@ pub fn register_employer(env: &Env, employer: &Address) -> Result<(), Error> {
     }
     env.storage().persistent().set(&key, &Employer { balance: 0 });
     bump_persistent(env, &key);
+    events::employer_registered(env, employer);
     Ok(())
 }
 
@@ -42,6 +44,7 @@ pub fn deposit(env: &Env, employer: &Address, amount: i128) -> Result<(), Error>
     account.balance += amount;
     env.storage().persistent().set(&key, &account);
     bump_persistent(env, &key);
+    events::deposited(env, employer, amount);
     Ok(())
 }
 
