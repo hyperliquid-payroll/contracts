@@ -50,8 +50,40 @@ fn register_employee_authorized(
         },
     );
     bump_persistent(env, &employee_key);
+    roster_add(env, employer, employee);
     events::employee_registered(env, employer, employee, rate_per_second);
     Ok(())
+}
+
+/// Reads an employer's on-chain employee roster, maintained alongside
+/// the Employee records themselves so listing doesn't depend on the
+/// off-chain indexer.
+pub fn list_for_employer(env: &Env, employer: &Address) -> Vec<Address> {
+    let key = DataKey::EmployerEmployees(employer.clone());
+    env.storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env))
+}
+
+fn roster_add(env: &Env, employer: &Address, employee: &Address) {
+    let key = DataKey::EmployerEmployees(employer.clone());
+    let mut roster = list_for_employer(env, employer);
+    if !roster.contains(employee) {
+        roster.push_back(employee.clone());
+    }
+    env.storage().persistent().set(&key, &roster);
+    bump_persistent(env, &key);
+}
+
+fn roster_remove(env: &Env, employer: &Address, employee: &Address) {
+    let key = DataKey::EmployerEmployees(employer.clone());
+    let mut roster = list_for_employer(env, employer);
+    if let Some(index) = roster.first_index_of(employee) {
+        roster.remove(index);
+        env.storage().persistent().set(&key, &roster);
+        bump_persistent(env, &key);
+    }
 }
 
 /// Registers several employees for `employer` in one call (one onboarding
@@ -134,6 +166,7 @@ pub fn remove_employee(env: &Env, caller: &Address, employee: &Address) -> Resul
     }
 
     env.storage().persistent().remove(&key);
+    roster_remove(env, &record.employer, employee);
     events::employee_removed(env, employee);
     Ok(())
 }
