@@ -279,3 +279,39 @@ fn deposit_rejects_a_signature_from_someone_else() {
     assert!(result.is_err());
     assert_eq!(client.shares(&depositor), 0);
 }
+
+#[test]
+fn withdraw_rejects_a_signature_from_someone_else() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &500);
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000);
+    client.deposit(&depositor, &1_000);
+
+    let stranger = Address::generate(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "withdraw",
+                args: (depositor.clone(), 1_000i128).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_withdraw(&depositor, &1_000);
+
+    assert!(result.is_err());
+    // The depositor's shares are untouched by the rejected call.
+    assert_eq!(client.shares(&depositor), 1_000);
+}
