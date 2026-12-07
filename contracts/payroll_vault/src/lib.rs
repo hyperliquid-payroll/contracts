@@ -4,6 +4,7 @@ use soroban_sdk::{contract, contractimpl, Address, Env};
 
 mod accrual;
 mod admin;
+mod allocation;
 mod claim;
 mod employee;
 mod employer;
@@ -12,6 +13,7 @@ mod events;
 mod fee;
 mod storage;
 mod types;
+mod yield_pool;
 
 use error::Error;
 use storage::{bump_instance, DataKey};
@@ -136,7 +138,35 @@ impl PayrollVaultContract {
     pub fn withdraw_fees(env: Env, to: Address) -> Result<i128, Error> {
         fee::withdraw_fees(&env, &to)
     }
+
+    /// Configures the yield pool allocate_to_yield/divest_from_yield route
+    /// through. Admin-only.
+    pub fn set_yield_pool(env: Env, pool: Address) -> Result<(), Error> {
+        admin::set_yield_pool(&env, &pool)
+    }
+
+    pub fn yield_pool(env: Env) -> Result<Address, Error> {
+        admin::yield_pool(&env)
+    }
+
+    /// Moves `amount` out of `employer`'s idle balance into the
+    /// configured yield pool. Returns shares minted.
+    pub fn allocate_to_yield(env: Env, employer: Address, amount: i128) -> Result<i128, Error> {
+        allocation::allocate_to_yield(&env, &employer, amount)
+    }
+
+    /// Redeems `shares` of `employer`'s yield-pool position back into
+    /// their idle balance. Returns the amount redeemed.
+    pub fn divest_from_yield(env: Env, employer: Address, shares: i128) -> Result<i128, Error> {
+        allocation::divest_from_yield(&env, &employer, shares)
+    }
+
+    /// Current underlying value of `employer`'s yield-pool position.
+    pub fn employer_yield_value(env: Env, employer: Address) -> Result<i128, Error> {
+        allocation::yield_value(&env, &employer)
+    }
 }
 
 mod test;
 mod test_integration;
+mod test_yield_integration;
