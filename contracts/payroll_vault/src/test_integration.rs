@@ -1047,3 +1047,49 @@ fn allocate_to_yield_rejects_a_signature_from_someone_else() {
     // The employer's idle balance is untouched by the rejected call.
     assert_eq!(client.employer_balance(&employer), 1_000);
 }
+
+#[test]
+fn divest_from_yield_rejects_a_signature_from_someone_else() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let pool_id = env.register_contract(None, treasury_pool::TreasuryPoolContract);
+    let pool_admin = Address::generate(&env);
+    treasury_pool::TreasuryPoolContractClient::new(&env, &pool_id).initialize(
+        &pool_admin,
+        &token.address,
+        &500,
+    );
+    client.set_yield_pool(&pool_id);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.allocate_to_yield(&employer, &1_000);
+
+    let stranger = Address::generate(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "divest_from_yield",
+                args: (employer.clone(), 1_000i128).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_divest_from_yield(&employer, &1_000);
+
+    assert!(result.is_err());
+    // The employer's yield position is untouched by the rejected call.
+    assert_eq!(client.employer_yield_value(&employer), 1_000);
+}
