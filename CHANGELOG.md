@@ -16,6 +16,14 @@ Notable changes to the `payroll_vault` and `treasury_pool` contracts.
 - Cross-contract integration tests covering the full deposit → stream →
   claim → yield-allocation lifecycle against a real `treasury_pool`
   instance (not a mock).
+- `list_employees` on-chain employee roster per employer, and
+  `update_employee_rate` (settles old-rate accrual before the new rate
+  takes effect).
+- `contractmeta!` description embedded in both compiled wasm binaries.
+- Explicit `mock_auths()`-based tests (not just `mock_all_auths()`) on
+  every fund-moving entry point, proving the authorized address is
+  actually checked.
+- `scripts/deploy.sh` and a `Makefile`.
 
 ### Fixed
 - Pinned `ed25519-dalek` to 2.2.0; an unconstrained transitive resolution

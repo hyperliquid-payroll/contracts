@@ -49,6 +49,14 @@ contracts/
 Every state-changing call publishes an event (see `payroll_vault/src/events.rs`)
 for the indexer to pick up instead of polling storage.
 
+Authorization is tested two ways: most tests use `mock_all_auths()` for
+setup convenience, but the auth check on every fund-moving entry point
+(`claim`, `register_employer`, `allocate_to_yield`, `divest_from_yield`,
+`set_paused`, and `treasury_pool`'s `deposit`/`withdraw`) also has a
+dedicated test built with `mock_auths()` against an explicit wrong
+signer, proving the right address is actually checked - not just that
+`require_auth()` is called somewhere.
+
 ## Build & test
 
 ```bash
