@@ -3,6 +3,7 @@
 use soroban_sdk::{token, Address, Env};
 
 use crate::accrual::accrued;
+use crate::admin::require_not_paused;
 use crate::employee::load_employer;
 use crate::error::Error;
 use crate::storage::{bump_persistent, DataKey};
@@ -28,6 +29,7 @@ pub fn claimable(env: &Env, employee: &Address) -> Result<i128, Error> {
 /// Settles accrued salary: debits the employer's treasury, transfers the
 /// deposit token to the employee, and advances `last_claim_time`.
 pub fn claim(env: &Env, employee: &Address) -> Result<i128, Error> {
+    require_not_paused(env)?;
     employee.require_auth();
 
     let employee_key = DataKey::Employee(employee.clone());
