@@ -97,6 +97,13 @@ impl PayrollVaultContract {
         employee::info(&env, &employee)
     }
 
+    /// Lists `employer`'s active employee addresses. Maintained on-chain
+    /// alongside the off-chain indexer so discovery doesn't depend
+    /// solely on it.
+    pub fn list_employees(env: Env, employer: Address) -> Vec<Address> {
+        employee::list_for_employer(&env, &employer)
+    }
+
     /// Changes `employee`'s rate_per_second. Pays out whatever accrued
     /// at the old rate first, so the new rate only applies going forward.
     pub fn update_employee_rate(
