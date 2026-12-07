@@ -1,6 +1,11 @@
 //! Streaming payroll vault: deposits, per-ledger yield accrual, path-payment withdrawal hooks.
 #![no_std]
-use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, contractmeta, Address, Env, Vec};
+
+contractmeta!(
+    key = "Description",
+    val = "Hyper-Liquid Payroll: employer treasury, streaming employee salaries, protocol fee, and yield allocation"
+);
 
 mod accrual;
 mod admin;
