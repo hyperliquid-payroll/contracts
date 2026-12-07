@@ -1,5 +1,5 @@
 //! Employee registry: streaming salary setup backed by an employer's treasury.
-use soroban_sdk::{Address, Env};
+use soroban_sdk::{Address, Env, Vec};
 
 use crate::error::Error;
 use crate::events;
@@ -12,10 +12,23 @@ pub fn register_employee(
     employee: &Address,
     rate_per_second: i128,
 ) -> Result<(), Error> {
+    employer.require_auth();
+    register_employee_authorized(env, employer, employee, rate_per_second)
+}
+
+/// Same as register_employee but assumes the caller already checked
+/// `employer`'s auth. Calling employer.require_auth() once per entry in a
+/// batch, rather than once overall, trips Soroban's auth-tree matching
+/// for repeated identical authorizations in one invocation.
+fn register_employee_authorized(
+    env: &Env,
+    employer: &Address,
+    employee: &Address,
+    rate_per_second: i128,
+) -> Result<(), Error> {
     if rate_per_second <= 0 {
         return Err(Error::InvalidAmount);
     }
-    employer.require_auth();
 
     let employer_key = DataKey::Employer(employer.clone());
     if !env.storage().persistent().has(&employer_key) {
@@ -37,6 +50,21 @@ pub fn register_employee(
     );
     bump_persistent(env, &employee_key);
     events::employee_registered(env, employer, employee, rate_per_second);
+    Ok(())
+}
+
+/// Registers several employees for `employer` in one call (one onboarding
+/// transaction instead of one per hire). Fails atomically: if any entry is
+/// invalid, no employee in the batch is registered.
+pub fn batch_register_employees(
+    env: &Env,
+    employer: &Address,
+    entries: Vec<(Address, i128)>,
+) -> Result<(), Error> {
+    employer.require_auth();
+    for (employee, rate_per_second) in entries.iter() {
+        register_employee_authorized(env, employer, &employee, rate_per_second)?;
+    }
     Ok(())
 }
 
