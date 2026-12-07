@@ -19,6 +19,17 @@ pub fn employee_registered(env: &Env, employer: &Address, employee: &Address, ra
     );
 }
 
+pub fn employee_rate_updated(env: &Env, employer: &Address, employee: &Address, new_rate: i128) {
+    env.events().publish(
+        (
+            symbol_short!("rate_set"),
+            employer.clone(),
+            employee.clone(),
+        ),
+        new_rate,
+    );
+}
+
 pub fn employee_removed(env: &Env, employee: &Address) {
     env.events()
         .publish((symbol_short!("emp_rm"), employee.clone()), ());
