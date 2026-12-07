@@ -175,3 +175,34 @@ fn invalid_apr_bps_rejected_on_init_and_update() {
     client.initialize(&admin, &token, &500);
     assert_eq!(client.try_set_apr_bps(&-1), Err(Ok(Error::InvalidAprBps)));
 }
+
+#[test]
+fn set_apr_bps_accrues_at_the_old_rate_before_switching() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &1_000); // 10% APR
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000_000);
+    approve_pool(&env, &token, &depositor, &contract_id, 1_000_000);
+    client.deposit(&depositor, &1_000_000);
+
+    // Half a year at 10% APR: +50,000.
+    advance_time(&env, (365 * 24 * 60 * 60) / 2);
+    client.set_apr_bps(&2_000); // now 20% APR
+    assert_eq!(client.total_value(), 1_050_000);
+
+    // Second half year at the NEW 20% APR on the grown balance: +105,000.
+    // If the rate change had been back-applied to the full year instead,
+    // this would read 1,200,000 (20% of the original 1,000,000) rather
+    // than reflecting the rate actually in effect each half.
+    advance_time(&env, (365 * 24 * 60 * 60) / 2);
+    assert_eq!(client.total_value(), 1_155_000);
+}
