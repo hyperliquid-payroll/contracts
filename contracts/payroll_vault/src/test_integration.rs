@@ -283,6 +283,39 @@ fn batch_register_employees_rolls_back_on_duplicate() {
 }
 
 #[test]
+fn update_employee_rate_settles_old_accrual_before_switching() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &10_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &10_000);
+    client.register_employee(&employer, &employee, &10);
+
+    advance_time(&env, 10); // accrues 100 at the old rate
+
+    client.update_employee_rate(&employer, &employee, &50);
+    // The 100 accrued at the old rate was paid out immediately, not lost.
+    assert_eq!(token.balance(&employee), 100);
+    assert_eq!(client.employee_info(&employee).rate_per_second, 50);
+    assert_eq!(client.claimable(&employee), 0);
+
+    advance_time(&env, 10); // now accrues at the new rate: 500
+    assert_eq!(client.claimable(&employee), 500);
+}
+
+#[test]
 fn claim_publishes_an_event() {
     let env = Env::default();
     env.mock_all_auths();
