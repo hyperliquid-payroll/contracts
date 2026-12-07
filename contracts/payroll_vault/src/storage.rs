@@ -24,9 +24,16 @@ pub enum DataKey {
     Paused,
     /// Address of the deposit/payout asset (e.g. USDC).
     Token,
+    /// Protocol fee charged on claims, in basis points (1/100 of a percent).
+    FeeBps,
+    /// Fee revenue collected but not yet withdrawn by the admin.
+    FeesAccrued,
     Employer(Address),
     Employee(Address),
 }
+
+/// 100% in basis points; also the upper bound accepted by set_fee_bps.
+pub const BPS_DENOMINATOR: i128 = 10_000;
 
 pub fn bump_instance(env: &Env) {
     env.storage()
