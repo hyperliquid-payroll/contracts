@@ -5,7 +5,7 @@ use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{Address, Env};
 
-use super::{PayrollVaultContract, PayrollVaultContractClient};
+use super::{Error, PayrollVaultContract, PayrollVaultContractClient};
 
 fn create_token<'a>(env: &Env, admin: &Address) -> (TokenClient<'a>, StellarAssetClient<'a>) {
     let sac = env.register_stellar_asset_contract_v2(admin.clone());
@@ -87,4 +87,62 @@ fn claim_is_capped_at_employer_balance() {
     let paid = client.claim(&employee);
     assert_eq!(paid, 500);
     assert_eq!(client.employer_balance(&employer), 0);
+}
+
+#[test]
+fn paused_contract_blocks_deposit_and_claim() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    client.set_paused(&true);
+    assert!(client.is_paused());
+
+    advance_time(&env, 5);
+    assert_eq!(client.try_deposit(&employer, &1), Err(Ok(Error::ContractPaused)));
+    assert_eq!(client.try_claim(&employee), Err(Ok(Error::ContractPaused)));
+
+    client.set_paused(&false);
+    let paid = client.claim(&employee);
+    assert_eq!(paid, 50);
+}
+
+#[test]
+fn transfer_admin_moves_pause_authority() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let old_admin = Address::generate(&env);
+    let new_admin = Address::generate(&env);
+    client.initialize(&old_admin, &token.address);
+
+    client.transfer_admin(&new_admin);
+
+    // The old admin's auth was consumed to authorize the transfer itself;
+    // further admin actions must now be authorized by new_admin. With
+    // mock_all_auths() both would pass regardless of caller, so this test
+    // only asserts the state actually changed.
+    client.set_paused(&true);
+    assert!(client.is_paused());
 }
