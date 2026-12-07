@@ -316,6 +316,123 @@ fn update_employee_rate_settles_old_accrual_before_switching() {
 }
 
 #[test]
+fn remove_employee_rejects_an_unrelated_third_party() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    let stranger = Address::generate(&env);
+    let result = client.try_remove_employee(&stranger, &employee);
+    assert_eq!(result, Err(Ok(Error::NotEmployer)));
+
+    // The employee's own stream is untouched.
+    assert_eq!(client.employee_info(&employee).rate_per_second, 10);
+}
+
+#[test]
+fn allocate_to_yield_rejects_amount_over_idle_balance() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let pool_id = env.register_contract(None, treasury_pool::TreasuryPoolContract);
+    let pool_admin = Address::generate(&env);
+    treasury_pool::TreasuryPoolContractClient::new(&env, &pool_id).initialize(
+        &pool_admin,
+        &token.address,
+        &500,
+    );
+    client.set_yield_pool(&pool_id);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &100);
+    client.register_employer(&employer);
+    client.deposit(&employer, &100);
+
+    let result = client.try_allocate_to_yield(&employer, &101);
+    assert_eq!(result, Err(Ok(Error::InsufficientEmployerBalance)));
+}
+
+#[test]
+fn allocate_to_yield_without_a_configured_pool_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &100);
+    client.register_employer(&employer);
+    client.deposit(&employer, &100);
+
+    let result = client.try_allocate_to_yield(&employer, &50);
+    assert_eq!(result, Err(Ok(Error::NoYieldPoolConfigured)));
+}
+
+#[test]
+fn divest_from_yield_rejects_more_shares_than_held() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let pool_id = env.register_contract(None, treasury_pool::TreasuryPoolContract);
+    let pool_admin = Address::generate(&env);
+    treasury_pool::TreasuryPoolContractClient::new(&env, &pool_id).initialize(
+        &pool_admin,
+        &token.address,
+        &500,
+    );
+    client.set_yield_pool(&pool_id);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.allocate_to_yield(&employer, &1_000);
+
+    let result = client.try_divest_from_yield(&employer, &1_001);
+    assert_eq!(result, Err(Ok(Error::InsufficientYieldShares)));
+}
+
+#[test]
 fn claim_publishes_an_event() {
     let env = Env::default();
     env.mock_all_auths();
