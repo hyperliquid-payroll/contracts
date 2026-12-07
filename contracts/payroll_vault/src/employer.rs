@@ -13,7 +13,13 @@ pub fn register_employer(env: &Env, employer: &Address) -> Result<(), Error> {
     if env.storage().persistent().has(&key) {
         return Err(Error::AlreadyEmployer);
     }
-    env.storage().persistent().set(&key, &Employer { balance: 0 });
+    env.storage().persistent().set(
+        &key,
+        &Employer {
+            balance: 0,
+            yield_shares: 0,
+        },
+    );
     bump_persistent(env, &key);
     events::employer_registered(env, employer);
     Ok(())
