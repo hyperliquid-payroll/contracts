@@ -3,7 +3,7 @@
 //! exercising deposit -> stream registration -> time passing -> claim.
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
-use soroban_sdk::{vec, Address, Env};
+use soroban_sdk::{symbol_short, vec, Address, Env, Symbol, TryFromVal};
 
 use super::{Error, PayrollVaultContract, PayrollVaultContractClient};
 
@@ -844,4 +844,43 @@ fn two_employees_competing_for_a_limited_employer_balance() {
     let bob_paid = client.claim(&bob);
     assert_eq!(bob_paid, 50);
     assert_eq!(client.employer_balance(&employer), 0);
+}
+
+#[test]
+fn deposit_event_has_the_exact_topics_and_data_the_indexer_expects() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &750);
+
+    let events = env.events().all();
+    let deposit_event = events
+        .iter()
+        .find(|(contract, topics, _)| {
+            *contract == contract_id
+                && topics
+                    .get(0)
+                    .and_then(|t| Symbol::try_from_val(&env, &t).ok())
+                    == Some(symbol_short!("deposit"))
+        })
+        .expect("expected a deposit event from the vault contract");
+
+    let (_, topics, data) = deposit_event;
+    assert_eq!(topics.len(), 2);
+    let topic_employer = Address::try_from_val(&env, &topics.get(1).unwrap()).unwrap();
+    assert_eq!(topic_employer, employer);
+    let amount = i128::try_from_val(&env, &data).unwrap();
+    assert_eq!(amount, 750i128);
 }
