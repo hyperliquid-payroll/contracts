@@ -39,6 +39,23 @@ pub fn set_paused(env: &Env, paused: bool) -> Result<(), Error> {
     Ok(())
 }
 
+/// Configures which yield pool allocate_to_yield/divest_from_yield route
+/// through. Admin-only; changing it does not move funds already
+/// allocated under the previous pool.
+pub fn set_yield_pool(env: &Env, pool: &Address) -> Result<(), Error> {
+    require_admin(env)?;
+    env.storage().instance().set(&DataKey::YieldPool, pool);
+    bump_instance(env);
+    Ok(())
+}
+
+pub fn yield_pool(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::YieldPool)
+        .ok_or(Error::NoYieldPoolConfigured)
+}
+
 /// Hands admin control to `new_admin`. Requires the *current* admin's auth.
 pub fn transfer_admin(env: &Env, new_admin: &Address) -> Result<(), Error> {
     let old_admin = require_admin(env)?;
