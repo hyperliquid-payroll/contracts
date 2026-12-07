@@ -52,7 +52,10 @@ mod tests {
 
     #[test]
     fn half_year_is_half_the_annual_growth() {
-        assert_eq!(accrue(1_000_000, 500, (SECONDS_PER_YEAR / 2) as u64), 1_025_000);
+        assert_eq!(
+            accrue(1_000_000, 500, (SECONDS_PER_YEAR / 2) as u64),
+            1_025_000
+        );
     }
 
     #[test]

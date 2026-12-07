@@ -114,7 +114,10 @@ fn paused_contract_blocks_deposit_and_claim() {
     assert!(client.is_paused());
 
     advance_time(&env, 5);
-    assert_eq!(client.try_deposit(&employer, &1), Err(Ok(Error::ContractPaused)));
+    assert_eq!(
+        client.try_deposit(&employer, &1),
+        Err(Ok(Error::ContractPaused))
+    );
     assert_eq!(client.try_claim(&employee), Err(Ok(Error::ContractPaused)));
 
     client.set_paused(&false);
@@ -202,7 +205,10 @@ fn invalid_fee_bps_is_rejected() {
     let vault_admin = Address::generate(&env);
     client.initialize(&vault_admin, &token.address);
 
-    assert_eq!(client.try_set_fee_bps(&10_001), Err(Ok(Error::InvalidFeeBps)));
+    assert_eq!(
+        client.try_set_fee_bps(&10_001),
+        Err(Ok(Error::InvalidFeeBps))
+    );
     assert_eq!(client.try_set_fee_bps(&-1), Err(Ok(Error::InvalidFeeBps)));
 }
 
@@ -260,11 +266,19 @@ fn batch_register_employees_rolls_back_on_duplicate() {
 
     let result = client.try_batch_register_employees(
         &employer,
-        &vec![&env, (alice.clone(), 10), (bob.clone(), 20), (alice.clone(), 30)],
+        &vec![
+            &env,
+            (alice.clone(), 10),
+            (bob.clone(), 20),
+            (alice.clone(), 30),
+        ],
     );
     assert_eq!(result, Err(Ok(Error::AlreadyEmployee)));
     // Alice and bob should not have been registered by the failed batch.
-    assert_eq!(client.try_employee_info(&alice), Err(Ok(Error::NotEmployee)));
+    assert_eq!(
+        client.try_employee_info(&alice),
+        Err(Ok(Error::NotEmployee))
+    );
     assert_eq!(client.try_employee_info(&bob), Err(Ok(Error::NotEmployee)));
 }
 
@@ -296,5 +310,8 @@ fn claim_publishes_an_event() {
     let published_from_vault = events
         .iter()
         .any(|(contract, _, _)| contract == contract_id);
-    assert!(published_from_vault, "expected a claim event from the vault contract");
+    assert!(
+        published_from_vault,
+        "expected a claim event from the vault contract"
+    );
 }

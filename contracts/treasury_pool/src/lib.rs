@@ -47,7 +47,12 @@ pub struct TreasuryPoolContract;
 
 #[contractimpl]
 impl TreasuryPoolContract {
-    pub fn initialize(env: Env, admin: Address, token: Address, apr_bps: i128) -> Result<(), Error> {
+    pub fn initialize(
+        env: Env,
+        admin: Address,
+        token: Address,
+        apr_bps: i128,
+    ) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Initialized) {
             return Err(Error::AlreadyInitialized);
         }
@@ -70,7 +75,10 @@ impl TreasuryPoolContract {
     }
 
     pub fn admin(env: Env) -> Result<Address, Error> {
-        env.storage().instance().get(&DataKey::Admin).ok_or(Error::NotInitialized)
+        env.storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotInitialized)
     }
 
     pub fn apr_bps(env: Env) -> i128 {
@@ -80,7 +88,11 @@ impl TreasuryPoolContract {
     /// Admin-only: re-rates the pool going forward. Accrues at the old
     /// rate up to now before switching.
     pub fn set_apr_bps(env: Env, apr_bps: i128) -> Result<(), Error> {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).ok_or(Error::NotInitialized)?;
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotInitialized)?;
         admin.require_auth();
         if !(0..=accrual::BPS_DENOMINATOR).contains(&apr_bps) {
             return Err(Error::InvalidAprBps);
@@ -98,13 +110,20 @@ impl TreasuryPoolContract {
     }
 
     pub fn total_shares(env: Env) -> i128 {
-        env.storage().instance().get(&DataKey::TotalShares).unwrap_or(0)
+        env.storage()
+            .instance()
+            .get(&DataKey::TotalShares)
+            .unwrap_or(0)
     }
 
     /// Underlying value currently redeemable by `of`.
     pub fn value(env: Env, of: Address) -> Result<i128, Error> {
         let total_value = Self::accrue_total_value(&env)?;
-        let total_shares: i128 = env.storage().instance().get(&DataKey::TotalShares).unwrap_or(0);
+        let total_shares: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalShares)
+            .unwrap_or(0);
         let shares = Self::shares_of(&env, &of);
         Ok(accrual::value_for_shares(shares, total_value, total_shares))
     }
@@ -122,7 +141,11 @@ impl TreasuryPoolContract {
         from.require_auth();
 
         let total_value = Self::accrue_total_value(&env)?;
-        let total_shares: i128 = env.storage().instance().get(&DataKey::TotalShares).unwrap_or(0);
+        let total_shares: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalShares)
+            .unwrap_or(0);
         let minted = accrual::shares_for_deposit(amount, total_value, total_shares);
 
         // Pulled via transfer_from (not transfer): `from` authorized this
@@ -131,7 +154,11 @@ impl TreasuryPoolContract {
         // structurally cover. `from` must have approved this contract as
         // spender first; this contract then pulls as the spender, which
         // it can self-authorize since it's the direct caller here.
-        let token_id: Address = env.storage().instance().get(&DataKey::Token).ok_or(Error::NotInitialized)?;
+        let token_id: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(Error::NotInitialized)?;
         token::Client::new(&env, &token_id).transfer_from(
             &env.current_contract_address(),
             &from,
@@ -140,8 +167,12 @@ impl TreasuryPoolContract {
         );
 
         let existing = Self::shares_of(&env, &from);
-        env.storage().instance().set(&DataKey::TotalValue, &(total_value + amount));
-        env.storage().instance().set(&DataKey::TotalShares, &(total_shares + minted));
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalValue, &(total_value + amount));
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalShares, &(total_shares + minted));
         let key = DataKey::Shares(from);
         env.storage().persistent().set(&key, &(existing + minted));
         bump_shares(&env, &key);
@@ -159,8 +190,16 @@ impl TreasuryPoolContract {
             return Err(Error::InvalidAmount);
         }
         from.require_auth();
-        let token_id: Address = env.storage().instance().get(&DataKey::Token).ok_or(Error::NotInitialized)?;
-        token::Client::new(&env, &token_id).transfer(&from, &env.current_contract_address(), &amount);
+        let token_id: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(Error::NotInitialized)?;
+        token::Client::new(&env, &token_id).transfer(
+            &from,
+            &env.current_contract_address(),
+            &amount,
+        );
         Ok(())
     }
 
@@ -178,14 +217,30 @@ impl TreasuryPoolContract {
         }
 
         let total_value = Self::accrue_total_value(&env)?;
-        let total_shares: i128 = env.storage().instance().get(&DataKey::TotalShares).unwrap_or(0);
+        let total_shares: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalShares)
+            .unwrap_or(0);
         let amount = accrual::value_for_shares(shares, total_value, total_shares);
 
-        let token_id: Address = env.storage().instance().get(&DataKey::Token).ok_or(Error::NotInitialized)?;
-        token::Client::new(&env, &token_id).transfer(&env.current_contract_address(), &from, &amount);
+        let token_id: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(Error::NotInitialized)?;
+        token::Client::new(&env, &token_id).transfer(
+            &env.current_contract_address(),
+            &from,
+            &amount,
+        );
 
-        env.storage().instance().set(&DataKey::TotalValue, &(total_value - amount));
-        env.storage().instance().set(&DataKey::TotalShares, &(total_shares - shares));
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalValue, &(total_value - amount));
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalShares, &(total_shares - shares));
         let key = DataKey::Shares(from);
         env.storage().persistent().set(&key, &(held - shares));
         bump_shares(&env, &key);
@@ -194,16 +249,26 @@ impl TreasuryPoolContract {
     }
 
     fn accrue_total_value(env: &Env) -> Result<i128, Error> {
-        let total_value: i128 = env.storage().instance().get(&DataKey::TotalValue).ok_or(Error::NotInitialized)?;
+        let total_value: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalValue)
+            .ok_or(Error::NotInitialized)?;
         let apr_bps: i128 = env.storage().instance().get(&DataKey::AprBps).unwrap_or(0);
-        let last: u64 = env.storage().instance().get(&DataKey::LastAccrualTime).unwrap_or(0);
+        let last: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::LastAccrualTime)
+            .unwrap_or(0);
         let now = env.ledger().timestamp();
         let elapsed = now.saturating_sub(last);
         let grown = accrual::accrue(total_value, apr_bps, elapsed);
         if grown != total_value {
             env.storage().instance().set(&DataKey::TotalValue, &grown);
         }
-        env.storage().instance().set(&DataKey::LastAccrualTime, &now);
+        env.storage()
+            .instance()
+            .set(&DataKey::LastAccrualTime, &now);
         Ok(grown)
     }
 

@@ -102,5 +102,8 @@ pub fn remove_employee(env: &Env, caller: &Address, employee: &Address) -> Resul
 
 pub(crate) fn load_employer(env: &Env, employer: &Address) -> Result<Employer, Error> {
     let key = DataKey::Employer(employer.clone());
-    env.storage().persistent().get(&key).ok_or(Error::NotEmployer)
+    env.storage()
+        .persistent()
+        .get(&key)
+        .ok_or(Error::NotEmployer)
 }

@@ -68,7 +68,9 @@ pub fn claim(env: &Env, employee: &Address) -> Result<i128, Error> {
     let token_client = token::Client::new(env, &token_id);
     token_client.transfer(&env.current_contract_address(), employee, &payout);
 
-    env.storage().persistent().set(&employer_key, &employer_account);
+    env.storage()
+        .persistent()
+        .set(&employer_key, &employer_account);
     env.storage().persistent().set(&employee_key, &record);
     bump_persistent(env, &employer_key);
     bump_persistent(env, &employee_key);
