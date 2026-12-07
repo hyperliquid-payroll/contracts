@@ -97,6 +97,17 @@ impl PayrollVaultContract {
         employee::info(&env, &employee)
     }
 
+    /// Changes `employee`'s rate_per_second. Pays out whatever accrued
+    /// at the old rate first, so the new rate only applies going forward.
+    pub fn update_employee_rate(
+        env: Env,
+        employer: Address,
+        employee: Address,
+        new_rate_per_second: i128,
+    ) -> Result<(), Error> {
+        employee::update_employee_rate(&env, &employer, &employee, new_rate_per_second)
+    }
+
     /// Ends `employee`'s stream. Callable by the employer or the employee.
     pub fn remove_employee(env: Env, caller: Address, employee: Address) -> Result<(), Error> {
         employee::remove_employee(&env, &caller, &employee)
