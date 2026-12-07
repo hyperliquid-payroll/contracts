@@ -1,0 +1,23 @@
+name: contracts-ci
+on:
+  pull_request:
+    paths: ["contracts/**"]
+  push:
+    branches: [main]
+    paths: ["contracts/**"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo fmt --check
+      - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build --target wasm32-unknown-unknown --release
+      - run: cargo test
