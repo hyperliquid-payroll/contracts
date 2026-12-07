@@ -8,4 +8,10 @@ use soroban_sdk::contracterror;
 pub enum Error {
     AlreadyInitialized = 1,
     NotInitialized = 2,
+    AlreadyEmployer = 3,
+    NotEmployer = 4,
+    AlreadyEmployee = 5,
+    NotEmployee = 6,
+    InvalidAmount = 7,
+    InsufficientEmployerBalance = 8,
 }
