@@ -12,8 +12,13 @@ pub fn accrue(total_value: i128, apr_bps: i128, elapsed_seconds: u64) -> i128 {
         return total_value;
     }
     let elapsed = elapsed_seconds as i128;
-    let growth = (total_value * apr_bps * elapsed) / (BPS_DENOMINATOR * SECONDS_PER_YEAR);
-    total_value + growth
+    // saturating_mul: apr_bps is bounded ([0, BPS_DENOMINATOR], enforced
+    // in lib.rs), but total_value and elapsed aren't, and this is a
+    // triple product evaluated on every deposit/withdraw - the highest
+    // overflow risk of any arithmetic in either contract.
+    let growth = total_value.saturating_mul(apr_bps).saturating_mul(elapsed)
+        / (BPS_DENOMINATOR * SECONDS_PER_YEAR);
+    total_value.saturating_add(growth)
 }
 
 /// Shares minted for `amount` deposited into a pool currently worth
@@ -23,7 +28,7 @@ pub fn shares_for_deposit(amount: i128, total_value: i128, total_shares: i128) -
     if total_shares == 0 || total_value == 0 {
         return amount;
     }
-    (amount * total_shares) / total_value
+    amount.saturating_mul(total_shares) / total_value
 }
 
 /// Underlying value redeemable for `shares` out of a pool worth
@@ -32,7 +37,7 @@ pub fn value_for_shares(shares: i128, total_value: i128, total_shares: i128) -> 
     if total_shares == 0 {
         return 0;
     }
-    (shares * total_value) / total_shares
+    shares.saturating_mul(total_value) / total_shares
 }
 
 #[cfg(test)]
@@ -78,5 +83,25 @@ mod tests {
     #[test]
     fn empty_pool_redeems_to_zero() {
         assert_eq!(value_for_shares(100, 0, 0), 0);
+    }
+
+    #[test]
+    fn accrue_does_not_overflow_or_panic_on_extreme_values() {
+        // total_value * apr_bps * elapsed would overflow i128 with plain
+        // `*` long before reaching these bounds.
+        let grown = accrue(i128::MAX / 2, BPS_DENOMINATOR, SECONDS_PER_YEAR as u64);
+        assert!(grown >= i128::MAX / 2);
+    }
+
+    #[test]
+    fn shares_for_deposit_does_not_overflow_or_panic_on_extreme_values() {
+        let shares = shares_for_deposit(i128::MAX, i128::MAX / 2, i128::MAX / 2);
+        assert!(shares > 0);
+    }
+
+    #[test]
+    fn value_for_shares_does_not_overflow_or_panic_on_extreme_values() {
+        let value = value_for_shares(i128::MAX, i128::MAX, i128::MAX / 2);
+        assert!(value > 0);
     }
 }
