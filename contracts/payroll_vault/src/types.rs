@@ -6,7 +6,12 @@ use soroban_sdk::contracttype;
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Employer {
+    /// Idle balance, immediately available to stream to employees.
     pub balance: i128,
+    /// This employer's shares in the configured yield pool, representing
+    /// their portion of the treasury currently earning yield instead of
+    /// sitting idle.
+    pub yield_shares: i128,
 }
 
 /// A worker streaming a salary from a single employer at a fixed rate
