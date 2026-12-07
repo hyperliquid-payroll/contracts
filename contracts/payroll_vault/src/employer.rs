@@ -1,6 +1,7 @@
 //! Employer treasury: registration and USDC deposits.
 use soroban_sdk::{token, Address, Env};
 
+use crate::admin::require_not_paused;
 use crate::error::Error;
 use crate::storage::{bump_persistent, DataKey};
 use crate::types::Employer;
@@ -17,6 +18,7 @@ pub fn register_employer(env: &Env, employer: &Address) -> Result<(), Error> {
 }
 
 pub fn deposit(env: &Env, employer: &Address, amount: i128) -> Result<(), Error> {
+    require_not_paused(env)?;
     if amount <= 0 {
         return Err(Error::InvalidAmount);
     }
