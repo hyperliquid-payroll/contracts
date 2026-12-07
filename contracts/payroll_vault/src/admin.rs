@@ -1,0 +1,46 @@
+//! Admin-only controls: pausing deposits/claims and admin rotation.
+use soroban_sdk::{Address, Env};
+
+use crate::error::Error;
+use crate::storage::{bump_instance, DataKey};
+
+fn require_admin(env: &Env) -> Result<Address, Error> {
+    let admin: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NotInitialized)?;
+    admin.require_auth();
+    Ok(admin)
+}
+
+pub fn is_paused(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::Paused)
+        .unwrap_or(false)
+}
+
+/// Returns an error if the contract is paused; call this at the top of any
+/// state-mutating entry point that moves funds.
+pub fn require_not_paused(env: &Env) -> Result<(), Error> {
+    if is_paused(env) {
+        return Err(Error::ContractPaused);
+    }
+    Ok(())
+}
+
+pub fn set_paused(env: &Env, paused: bool) -> Result<(), Error> {
+    require_admin(env)?;
+    env.storage().instance().set(&DataKey::Paused, &paused);
+    bump_instance(env);
+    Ok(())
+}
+
+/// Hands admin control to `new_admin`. Requires the *current* admin's auth.
+pub fn transfer_admin(env: &Env, new_admin: &Address) -> Result<(), Error> {
+    require_admin(env)?;
+    env.storage().instance().set(&DataKey::Admin, new_admin);
+    bump_instance(env);
+    Ok(())
+}
