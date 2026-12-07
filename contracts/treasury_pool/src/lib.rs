@@ -6,7 +6,12 @@
 //! same deposit/withdraw/value interface so payroll_vault doesn't need to
 //! change to switch yield sources.
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env};
+use soroban_sdk::{contract, contractimpl, contractmeta, contracttype, token, Address, Env};
+
+contractmeta!(
+    key = "Description",
+    val = "Fixed-APR tokenized T-bill style yield pool - reference yield source for payroll_vault"
+);
 
 mod accrual;
 mod error;
