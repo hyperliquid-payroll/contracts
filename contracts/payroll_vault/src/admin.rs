@@ -4,7 +4,7 @@ use soroban_sdk::{Address, Env};
 use crate::error::Error;
 use crate::storage::{bump_instance, DataKey};
 
-fn require_admin(env: &Env) -> Result<Address, Error> {
+pub(crate) fn require_admin(env: &Env) -> Result<Address, Error> {
     let admin: Address = env
         .storage()
         .instance()
