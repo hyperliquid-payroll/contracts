@@ -34,6 +34,12 @@ Notable changes to the `payroll_vault` and `treasury_pool` contracts.
   a caller's behalf) needs an explicit `approve` first.
 - CI's `working-directory`/`paths` filters assumed a monorepo layout this
   standalone repo doesn't have.
+- `fee::split` and all three of `treasury_pool`'s NAV functions now use
+  saturating arithmetic; they used plain multiplication while
+  `payroll_vault::accrual`'s own multiplication already guarded against
+  the identical overflow risk for the same reason - an extreme (if
+  unrealistic) amount could otherwise panic the contract instead of
+  producing a saturated result.
 
 ### Known limitations
 - No real Blend lending-pool adapter yet.
