@@ -33,7 +33,14 @@ pub fn claimable(env: &Env, employee: &Address) -> Result<i128, Error> {
 pub fn claim(env: &Env, employee: &Address) -> Result<i128, Error> {
     require_not_paused(env)?;
     employee.require_auth();
+    settle(env, employee)
+}
 
+/// Core settlement, shared by claim() and by update_employee_rate()
+/// (which must settle at the old rate before a new rate takes effect, so
+/// unclaimed accrual at the old rate isn't lost or back-applied). Sending
+/// an employee their own owed salary needs no auth from them to receive.
+pub(crate) fn settle(env: &Env, employee: &Address) -> Result<i128, Error> {
     let employee_key = DataKey::Employee(employee.clone());
     let mut record: Employee = env
         .storage()
