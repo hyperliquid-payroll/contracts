@@ -28,6 +28,12 @@ pub enum DataKey {
     FeeBps,
     /// Fee revenue collected but not yet withdrawn by the admin.
     FeesAccrued,
+    /// Address of the configured yield pool (see yield_pool.rs).
+    YieldPool,
+    /// Sum of every employer's yield_shares; the vault's own share
+    /// balance in the pool, used to split the vault's pooled position
+    /// value back out per employer.
+    TotalYieldShares,
     Employer(Address),
     Employee(Address),
 }
