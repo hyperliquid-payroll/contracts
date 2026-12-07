@@ -32,7 +32,9 @@ contracts/
 | `deposit(employer, amount)` | employer | Transfers `amount` of `token` into the employer's balance. |
 | `register_employee(employer, employee, rate_per_second)` | employer | Opens a salary stream against the employer's balance. |
 | `batch_register_employees(employer, entries)` | employer | Same, for a `Vec<(Address, rate)>` in one call. |
+| `update_employee_rate(employer, employee, new_rate)` | employer | Settles accrual at the old rate, then changes it. |
 | `remove_employee(caller, employee)` | employer or employee | Ends a stream. |
+| `list_employees(employer)` | anyone | On-chain roster, kept in sync independent of the off-chain indexer. |
 | `claimable(employee)` | anyone | Read-only preview of the current claim amount. |
 | `claim(employee)` | employee | Settles streamed salary, minus the protocol fee. |
 | `allocate_to_yield(employer, amount)` | employer | Moves idle balance into the configured yield pool. |
@@ -58,11 +60,12 @@ cargo build --target wasm32-unknown-unknown --release
 ## Deploy (testnet, example)
 
 ```bash
-soroban contract deploy \
-  --wasm target/wasm32-unknown-unknown/release/payroll_vault.wasm \
-  --network testnet \
-  --source <identity>
+scripts/deploy.sh testnet <identity>
 ```
+
+Builds both contracts, deploys them, and prints the two contract IDs
+along with the `initialize`/`set_yield_pool` calls needed to wire them
+together and the env vars `backend`/`frontend` expect them in.
 
 ## Status
 
