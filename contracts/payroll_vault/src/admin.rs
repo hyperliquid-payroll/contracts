@@ -2,6 +2,7 @@
 use soroban_sdk::{Address, Env};
 
 use crate::error::Error;
+use crate::events;
 use crate::storage::{bump_instance, DataKey};
 
 pub(crate) fn require_admin(env: &Env) -> Result<Address, Error> {
@@ -34,13 +35,15 @@ pub fn set_paused(env: &Env, paused: bool) -> Result<(), Error> {
     require_admin(env)?;
     env.storage().instance().set(&DataKey::Paused, &paused);
     bump_instance(env);
+    events::paused(env, paused);
     Ok(())
 }
 
 /// Hands admin control to `new_admin`. Requires the *current* admin's auth.
 pub fn transfer_admin(env: &Env, new_admin: &Address) -> Result<(), Error> {
-    require_admin(env)?;
+    let old_admin = require_admin(env)?;
     env.storage().instance().set(&DataKey::Admin, new_admin);
     bump_instance(env);
+    events::admin_transferred(env, &old_admin, new_admin);
     Ok(())
 }
