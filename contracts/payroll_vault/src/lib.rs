@@ -8,6 +8,7 @@ mod claim;
 mod employee;
 mod employer;
 mod error;
+mod fee;
 mod storage;
 mod types;
 
@@ -112,6 +113,27 @@ impl PayrollVaultContract {
     /// Hands admin control to `new_admin`. Requires the current admin's auth.
     pub fn transfer_admin(env: Env, new_admin: Address) -> Result<(), Error> {
         admin::transfer_admin(&env, &new_admin)
+    }
+
+    /// Sets the protocol fee charged on claims, in basis points (0-10000).
+    /// Admin-only.
+    pub fn set_fee_bps(env: Env, bps: i128) -> Result<(), Error> {
+        fee::set_fee_bps(&env, bps)
+    }
+
+    pub fn fee_bps(env: Env) -> i128 {
+        fee::fee_bps(&env)
+    }
+
+    /// Fee revenue collected but not yet withdrawn by the admin.
+    pub fn fees_accrued(env: Env) -> i128 {
+        fee::fees_accrued(&env)
+    }
+
+    /// Pays out accrued fee revenue to `to` and resets the accumulator.
+    /// Admin-only. Returns the amount withdrawn.
+    pub fn withdraw_fees(env: Env, to: Address) -> Result<i128, Error> {
+        fee::withdraw_fees(&env, &to)
     }
 }
 
