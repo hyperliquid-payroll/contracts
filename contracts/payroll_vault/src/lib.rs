@@ -1,6 +1,6 @@
 //! Streaming payroll vault: deposits, per-ledger yield accrual, path-payment withdrawal hooks.
 #![no_std]
-use soroban_sdk::{contract, contractimpl, Address, Env};
+use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
 mod accrual;
 mod admin;
@@ -80,6 +80,16 @@ impl PayrollVaultContract {
         rate_per_second: i128,
     ) -> Result<(), Error> {
         employee::register_employee(&env, &employer, &employee, rate_per_second)
+    }
+
+    /// Registers several employees for `employer` in one call. Fails
+    /// atomically: an invalid entry registers none of the batch.
+    pub fn batch_register_employees(
+        env: Env,
+        employer: Address,
+        entries: Vec<(Address, i128)>,
+    ) -> Result<(), Error> {
+        employee::batch_register_employees(&env, &employer, entries)
     }
 
     /// Returns `employee`'s stream configuration.
