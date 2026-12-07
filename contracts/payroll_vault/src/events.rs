@@ -51,3 +51,17 @@ pub fn fees_withdrawn(env: &Env, to: &Address, amount: i128) {
     env.events()
         .publish((symbol_short!("fee_wd"), to.clone()), amount);
 }
+
+pub fn allocated_to_yield(env: &Env, employer: &Address, amount: i128, shares_minted: i128) {
+    env.events().publish(
+        (symbol_short!("yld_in"), employer.clone()),
+        (amount, shares_minted),
+    );
+}
+
+pub fn divested_from_yield(env: &Env, employer: &Address, shares: i128, amount: i128) {
+    env.events().publish(
+        (symbol_short!("yld_out"), employer.clone()),
+        (shares, amount),
+    );
+}
