@@ -760,3 +760,88 @@ fn list_employees_tracks_registration_batch_and_removal() {
     assert_eq!(result, Err(Ok(Error::AlreadyEmployee)));
     assert_eq!(client.list_employees(&employer), vec![&env, alice, carol]);
 }
+
+#[test]
+fn claim_with_nothing_accrued_returns_zero_without_side_effects() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    // No time has passed since registration.
+    let paid = client.claim(&employee);
+    assert_eq!(paid, 0);
+    assert_eq!(token.balance(&employee), 0);
+    assert_eq!(client.employer_balance(&employer), 1_000);
+}
+
+#[test]
+fn withdraw_fees_with_nothing_accrued_returns_zero() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let treasury = Address::generate(&env);
+    let withdrawn = client.withdraw_fees(&treasury);
+    assert_eq!(withdrawn, 0);
+    assert_eq!(token.balance(&treasury), 0);
+}
+
+#[test]
+fn two_employees_competing_for_a_limited_employer_balance() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    sac_admin.mint(&employer, &150);
+    client.register_employer(&employer);
+    client.deposit(&employer, &150); // only enough for one full payout
+
+    let alice = Address::generate(&env);
+    let bob = Address::generate(&env);
+    client.register_employee(&employer, &alice, &10);
+    client.register_employee(&employer, &bob, &10);
+
+    advance_time(&env, 10); // each has accrued 100, but only 150 total exists
+
+    let alice_paid = client.claim(&alice);
+    assert_eq!(alice_paid, 100);
+    assert_eq!(client.employer_balance(&employer), 50);
+
+    // Bob's own accrual is still 100, but only 50 remains for him.
+    assert_eq!(client.claimable(&bob), 50);
+    let bob_paid = client.claim(&bob);
+    assert_eq!(bob_paid, 50);
+    assert_eq!(client.employer_balance(&employer), 0);
+}
