@@ -2,10 +2,17 @@
 #![no_std]
 use soroban_sdk::{contract, contractimpl, Address, Env};
 
+mod accrual;
+mod claim;
+mod employee;
+mod employer;
 mod error;
 mod storage;
+mod types;
+
 use error::Error;
 use storage::{bump_instance, DataKey};
+use types::Employee;
 
 #[contract]
 pub struct PayrollVaultContract;
@@ -43,8 +50,54 @@ impl PayrollVaultContract {
             .ok_or(Error::NotInitialized)
     }
 
-    // TODO: core logic for autonomous cross-border treasury & yield-streaming protocol goes here:
-    // Streaming payroll vault: deposits, per-ledger yield accrual, path-payment withdrawal hooks.
+    /// Registers `employer` with an empty treasury balance.
+    pub fn register_employer(env: Env, employer: Address) -> Result<(), Error> {
+        employer::register_employer(&env, &employer)
+    }
+
+    /// Deposits `amount` of the configured token from `employer` into their
+    /// treasury balance.
+    pub fn deposit(env: Env, employer: Address, amount: i128) -> Result<(), Error> {
+        employer::deposit(&env, &employer, amount)
+    }
+
+    /// Returns `employer`'s undistributed treasury balance.
+    pub fn employer_balance(env: Env, employer: Address) -> Result<i128, Error> {
+        employer::balance(&env, &employer)
+    }
+
+    /// Registers `employee` to stream `rate_per_second` out of `employer`'s
+    /// treasury balance, starting now.
+    pub fn register_employee(
+        env: Env,
+        employer: Address,
+        employee: Address,
+        rate_per_second: i128,
+    ) -> Result<(), Error> {
+        employee::register_employee(&env, &employer, &employee, rate_per_second)
+    }
+
+    /// Returns `employee`'s stream configuration.
+    pub fn employee_info(env: Env, employee: Address) -> Result<Employee, Error> {
+        employee::info(&env, &employee)
+    }
+
+    /// Ends `employee`'s stream. Callable by the employer or the employee.
+    pub fn remove_employee(env: Env, caller: Address, employee: Address) -> Result<(), Error> {
+        employee::remove_employee(&env, &caller, &employee)
+    }
+
+    /// Amount `employee` could claim right now without changing any state.
+    pub fn claimable(env: Env, employee: Address) -> Result<i128, Error> {
+        claim::claimable(&env, &employee)
+    }
+
+    /// Settles `employee`'s accrued salary out of their employer's treasury
+    /// balance and transfers it to them. Returns the amount paid out.
+    pub fn claim(env: Env, employee: Address) -> Result<i128, Error> {
+        claim::claim(&env, &employee)
+    }
 }
 
 mod test;
+mod test_integration;
