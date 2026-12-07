@@ -1,0 +1,160 @@
+#![cfg(test)]
+use super::*;
+use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::token::StellarAssetClient;
+
+fn create_token<'a>(env: &Env, admin: &Address) -> (Address, StellarAssetClient<'a>) {
+    let sac = env.register_stellar_asset_contract_v2(admin.clone());
+    (sac.address(), StellarAssetClient::new(env, &sac.address()))
+}
+
+fn advance_time(env: &Env, seconds: u64) {
+    env.ledger().with_mut(|li| li.timestamp += seconds);
+}
+
+#[test]
+fn first_deposit_mints_shares_one_to_one() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &500); // 5% APR
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000);
+
+    let minted = client.deposit(&depositor, &1_000);
+    assert_eq!(minted, 1_000);
+    assert_eq!(client.shares(&depositor), 1_000);
+    assert_eq!(client.total_value(), 1_000);
+}
+
+#[test]
+fn value_grows_with_elapsed_time_at_fixed_apr() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &1_000); // 10% APR
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000_000);
+    client.deposit(&depositor, &1_000_000);
+
+    advance_time(&env, 365 * 24 * 60 * 60);
+    assert_eq!(client.total_value(), 1_100_000);
+    assert_eq!(client.value(&depositor), 1_100_000);
+}
+
+#[test]
+fn second_depositor_mints_fewer_shares_after_growth() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &1_000); // 10% APR
+
+    let alice = Address::generate(&env);
+    sac_admin.mint(&alice, &1_000_000);
+    client.deposit(&alice, &1_000_000);
+
+    advance_time(&env, 365 * 24 * 60 * 60); // pool now worth 1,100,000 for 1,000,000 shares
+
+    let bob = Address::generate(&env);
+    sac_admin.mint(&bob, &1_100_000);
+    let bob_shares = client.deposit(&bob, &1_100_000);
+
+    // Bob's deposit buys fewer shares than Alice's since NAV per share grew.
+    assert_eq!(bob_shares, 1_000_000);
+    assert_eq!(client.value(&bob), 1_100_000);
+    assert_eq!(client.total_value(), 2_200_000);
+}
+
+#[test]
+fn withdraw_redeems_shares_for_current_value() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+    let token_client = soroban_sdk::token::TokenClient::new(&env, &token);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &1_000); // 10% APR
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &1_000_000);
+    client.deposit(&depositor, &1_000_000);
+
+    // Back the yield this pool will accrue; see fund_yield_reserve's docs.
+    let funder = Address::generate(&env);
+    sac_admin.mint(&funder, &100_000);
+    client.fund_yield_reserve(&funder, &100_000);
+
+    advance_time(&env, 365 * 24 * 60 * 60);
+
+    let returned = client.withdraw(&depositor, &1_000_000);
+    assert_eq!(returned, 1_100_000);
+    assert_eq!(token_client.balance(&depositor), 1_100_000);
+    assert_eq!(client.shares(&depositor), 0);
+    assert_eq!(client.total_shares(), 0);
+}
+
+#[test]
+fn withdraw_more_shares_than_held_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &500);
+
+    let depositor = Address::generate(&env);
+    sac_admin.mint(&depositor, &500);
+    client.deposit(&depositor, &500);
+
+    let result = client.try_withdraw(&depositor, &501);
+    assert_eq!(result, Err(Ok(Error::InsufficientShares)));
+}
+
+#[test]
+fn invalid_apr_bps_rejected_on_init_and_update() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, _sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+
+    assert_eq!(
+        client.try_initialize(&admin, &token, &10_001),
+        Err(Ok(Error::InvalidAprBps))
+    );
+
+    client.initialize(&admin, &token, &500);
+    assert_eq!(client.try_set_apr_bps(&-1), Err(Ok(Error::InvalidAprBps)));
+}
