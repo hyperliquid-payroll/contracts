@@ -1,7 +1,7 @@
 #![cfg(test)]
 //! End-to-end lifecycle test against a real (test) Stellar Asset Contract,
 //! exercising deposit -> stream registration -> time passing -> claim.
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{Address, Env};
 
@@ -204,4 +204,35 @@ fn invalid_fee_bps_is_rejected() {
 
     assert_eq!(client.try_set_fee_bps(&10_001), Err(Ok(Error::InvalidFeeBps)));
     assert_eq!(client.try_set_fee_bps(&-1), Err(Ok(Error::InvalidFeeBps)));
+}
+
+#[test]
+fn claim_publishes_an_event() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+
+    advance_time(&env, 5);
+    client.claim(&employee);
+
+    let events = env.events().all();
+    let published_from_vault = events
+        .iter()
+        .any(|(contract, _, _)| contract == contract_id);
+    assert!(published_from_vault, "expected a claim event from the vault contract");
 }
