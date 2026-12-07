@@ -206,3 +206,41 @@ fn set_apr_bps_accrues_at_the_old_rate_before_switching() {
     advance_time(&env, (365 * 24 * 60 * 60) / 2);
     assert_eq!(client.total_value(), 1_155_000);
 }
+
+#[test]
+fn share_price_resets_to_one_to_one_after_full_redemption() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, TreasuryPoolContract);
+    let client = TreasuryPoolContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize(&admin, &token, &1_000); // 10% APR
+
+    let alice = Address::generate(&env);
+    sac_admin.mint(&alice, &1_000_000);
+    approve_pool(&env, &token, &alice, &contract_id, 1_000_000);
+    client.deposit(&alice, &1_000_000);
+
+    let funder = Address::generate(&env);
+    sac_admin.mint(&funder, &100_000);
+    client.fund_yield_reserve(&funder, &100_000);
+    advance_time(&env, 365 * 24 * 60 * 60);
+
+    // Alice fully exits; the pool is now empty (0 shares, 0 value).
+    client.withdraw(&alice, &1_000_000);
+    assert_eq!(client.total_shares(), 0);
+    assert_eq!(client.total_value(), 0);
+
+    // A new depositor mints 1:1 again, as if the pool had never accrued
+    // anything - NAV-per-share is undefined with zero shares outstanding,
+    // not carried over from before the pool emptied out.
+    let bob = Address::generate(&env);
+    sac_admin.mint(&bob, &500);
+    approve_pool(&env, &token, &bob, &contract_id, 500);
+    let bob_shares = client.deposit(&bob, &500);
+    assert_eq!(bob_shares, 500);
+}
