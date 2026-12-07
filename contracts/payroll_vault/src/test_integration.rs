@@ -1,9 +1,9 @@
 #![cfg(test)]
 //! End-to-end lifecycle test against a real (test) Stellar Asset Contract,
 //! exercising deposit -> stream registration -> time passing -> claim.
-use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
-use soroban_sdk::{symbol_short, vec, Address, Env, Symbol, TryFromVal};
+use soroban_sdk::{symbol_short, vec, Address, Env, IntoVal, Symbol, TryFromVal};
 
 use super::{Error, PayrollVaultContract, PayrollVaultContractClient};
 
@@ -883,4 +883,86 @@ fn deposit_event_has_the_exact_topics_and_data_the_indexer_expects() {
     assert_eq!(topic_employer, employer);
     let amount = i128::try_from_val(&env, &data).unwrap();
     assert_eq!(amount, 750i128);
+}
+
+#[test]
+fn claim_rejects_a_signature_from_anyone_other_than_the_employee() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+    advance_time(&env, 5);
+
+    // Switch from blanket mocking to a specific (wrong) signer: claim()
+    // calls employee.require_auth(), but this only authorizes `stranger`
+    // for the call, so the real auth check should reject it.
+    let stranger = Address::generate(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "claim",
+                args: (employee.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_claim(&employee);
+
+    assert!(result.is_err(), "claim should reject a non-employee signer");
+}
+
+#[test]
+fn claim_succeeds_with_the_employees_own_signature() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let token_admin = Address::generate(&env);
+    let (token, sac_admin) = create_token(&env, &token_admin);
+
+    let contract_id = env.register_contract(None, PayrollVaultContract);
+    let client = PayrollVaultContractClient::new(&env, &contract_id);
+
+    let vault_admin = Address::generate(&env);
+    client.initialize(&vault_admin, &token.address);
+
+    let employer = Address::generate(&env);
+    let employee = Address::generate(&env);
+    sac_admin.mint(&employer, &1_000);
+    client.register_employer(&employer);
+    client.deposit(&employer, &1_000);
+    client.register_employee(&employer, &employee, &10);
+    advance_time(&env, 5);
+
+    // Same mock_auths setup as the rejection test, but authorizing the
+    // real employee this time - proves the previous test failed because
+    // of the signer mismatch specifically, not some unrelated auth
+    // plumbing issue.
+    let paid = client
+        .mock_auths(&[MockAuth {
+            address: &employee,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "claim",
+                args: (employee.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }])
+        .claim(&employee);
+
+    assert_eq!(paid, 50);
 }
