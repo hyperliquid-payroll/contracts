@@ -6,6 +6,7 @@ use crate::accrual::accrued;
 use crate::admin::require_not_paused;
 use crate::employee::load_employer;
 use crate::error::Error;
+use crate::fee::{accrue_fee, fee_bps, split};
 use crate::storage::{bump_persistent, DataKey};
 use crate::types::Employee;
 
@@ -55,18 +56,21 @@ pub fn claim(env: &Env, employee: &Address) -> Result<i128, Error> {
     employer_account.balance -= amount;
     record.last_claim_time = env.ledger().timestamp();
 
+    let (payout, fee) = split(amount, fee_bps(env));
+    accrue_fee(env, fee);
+
     let token_id: Address = env
         .storage()
         .instance()
         .get(&DataKey::Token)
         .ok_or(Error::NotInitialized)?;
     let token_client = token::Client::new(env, &token_id);
-    token_client.transfer(&env.current_contract_address(), employee, &amount);
+    token_client.transfer(&env.current_contract_address(), employee, &payout);
 
     env.storage().persistent().set(&employer_key, &employer_account);
     env.storage().persistent().set(&employee_key, &record);
     bump_persistent(env, &employer_key);
     bump_persistent(env, &employee_key);
 
-    Ok(amount)
+    Ok(payout)
 }
