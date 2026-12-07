@@ -3,6 +3,7 @@
 use soroban_sdk::{contract, contractimpl, Address, Env};
 
 mod accrual;
+mod admin;
 mod claim;
 mod employee;
 mod employer;
@@ -96,6 +97,21 @@ impl PayrollVaultContract {
     /// balance and transfers it to them. Returns the amount paid out.
     pub fn claim(env: Env, employee: Address) -> Result<i128, Error> {
         claim::claim(&env, &employee)
+    }
+
+    /// Pauses/unpauses deposits and claims. Admin-only. Registration and
+    /// balance queries remain available while paused.
+    pub fn set_paused(env: Env, paused: bool) -> Result<(), Error> {
+        admin::set_paused(&env, paused)
+    }
+
+    pub fn is_paused(env: Env) -> bool {
+        admin::is_paused(&env)
+    }
+
+    /// Hands admin control to `new_admin`. Requires the current admin's auth.
+    pub fn transfer_admin(env: Env, new_admin: Address) -> Result<(), Error> {
+        admin::transfer_admin(&env, &new_admin)
     }
 }
 
