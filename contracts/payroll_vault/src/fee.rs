@@ -14,7 +14,12 @@ pub fn split(amount: i128, fee_bps: i128) -> (i128, i128) {
     if amount <= 0 || fee_bps <= 0 {
         return (amount, 0);
     }
-    let fee = (amount * fee_bps) / BPS_DENOMINATOR;
+    // saturating_mul, not `*`: fee_bps is capped at BPS_DENOMINATOR
+    // (see set_fee_bps) but amount isn't, and this runs on every claim -
+    // an extreme claim amount shouldn't be able to panic the contract on
+    // overflow the way `accrual.rs`'s own multiplication already guards
+    // against for the same reason.
+    let fee = amount.saturating_mul(fee_bps) / BPS_DENOMINATOR;
     (amount - fee, fee)
 }
 
@@ -91,5 +96,15 @@ mod tests {
     #[test]
     fn zero_amount_has_no_fee() {
         assert_eq!(split(0, 500), (0, 0));
+    }
+
+    #[test]
+    fn does_not_overflow_or_panic_on_an_extreme_amount() {
+        // amount * fee_bps would overflow i128 here with a plain `*`;
+        // saturating_mul must keep this from panicking the contract.
+        let (employee_amount, fee) = split(i128::MAX, 10_000);
+        assert!(fee > 0);
+        assert!(employee_amount >= 0);
+        assert!(employee_amount <= i128::MAX - fee);
     }
 }
